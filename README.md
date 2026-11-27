@@ -2,6 +2,8 @@
 
 RAMAX RPG-722S 스마트 플러그를 Home Assistant에서 제어하고 소비전력과 누적 전력량을 확인할 수 있다. 아래 설치법은 제어보드에 `RPG-72x WM V1.4`라고 인쇄된 모델 기준이다.
 
+케이스를 여는 방법과 결선 과정은 네이버 카페 ‘모두의 스마트홈’ 글에서 볼 수 있습니다. 분해와 결선 사진을 공유해 주신 **[@3735943886](https://github.com/3735943886)님, 감사합니다.** [준비물](https://cafe.naver.com/stsmarthome/119106) · [분해](https://cafe.naver.com/stsmarthome/119107) · [결선](https://cafe.naver.com/stsmarthome/119108)
+
 <a id="빠른-시작"></a>
 
 ## 펌웨어 설치법
@@ -23,8 +25,6 @@ RAMAX RPG-722S 스마트 플러그를 Home Assistant에서 제어하고 소비�
 ![CP2102 어댑터에서 같은 RAMAX 제어보드의 앞면과 뒷면까지 연결하는 네 가닥과 다운로드용 1–6번 점퍼](docs/images/usb-wiring.png)
 
 CP2102의 TXD·RXD는 3.3 V 신호를 사용한다. `+5V`는 보드의 전원 입력(VIN)에만 연결한다. 어댑터의 `DTR`과 `3V3`은 비워 둔다.
-
-케이스를 여는 방법과 결선 과정은 네이버 카페 ‘모두의 스마트홈’ 글에서 볼 수 있다. 분해와 결선 사진을 공유해 주신 **[@3735943886](https://github.com/3735943886)님, 감사합니다.** [준비물](https://cafe.naver.com/stsmarthome/119106) · [분해](https://cafe.naver.com/stsmarthome/119107) · [결선](https://cafe.naver.com/stsmarthome/119108)
 
 ### 2. USB를 PC에 꽂고 ESPHome 앱 열기
 
