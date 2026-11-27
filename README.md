@@ -78,7 +78,25 @@ wifi:
 
 ## 설치 후 사용하기
 
-[센서 목록](#설치-후-확인할-센서) · [콘센트와 정전 후 동작](#콘센트와-정전-후-동작) · [보호 차단](#보호-차단) · [Wi-Fi 복구](#wi-fi-복구) · [전력 사용량](#home-assistant에서-전력-사용량-보기) · [고정 IP](#dhcp와-고정-ip) · [WOL 버튼 추가](#기기-yaml에-wol-버튼과-스크립트-추가하기)
+[플러그 웹 화면](#플러그-웹-화면) · [센서 목록](#설치-후-확인할-센서) · [콘센트와 정전 후 동작](#콘센트와-정전-후-동작) · [보호 차단](#보호-차단) · [Wi-Fi 복구](#wi-fi-복구) · [전력 사용량](#home-assistant에서-전력-사용량-보기) · [고정 IP](#dhcp와-고정-ip) · [WOL 버튼 추가](#기기-yaml에-wol-버튼과-스크립트-추가하기)
+
+### 플러그 웹 화면
+
+플러그와 같은 집 네트워크에서 Home Assistant의 **해당 플러그 → 기기 정보 → 기기 방문**을 누른다. 브라우저 주소창에 `http://<플러그 IP>/`를 입력해도 된다. IP는 기기 페이지의 **진단 → Wi-Fi IP Address** 또는 공유기의 접속 기기 목록에서 확인한다. 이 주소에 접속하면 별도 로그인 없이 콘센트를 조작할 수 있다.
+
+| 화면 항목 | 사용 방법 |
+|---|---|
+| **Device alias** | 상단의 모델명과 MAC 주소를 확인하고 `거실 TV`처럼 설치 위치를 입력한 뒤 **Save**를 누른다. 저장한 별칭은 브라우저 탭에도 표시된다. |
+| **Plug** | **Turn on**을 누르면 콘센트가 켜지고, **Turn off**를 누르면 꺼진다. |
+| **Power** · **Internal Temperature** | 연결한 기기의 현재 소비전력 추정값(W)과 플러그 내부 온도(°C)를 확인한다. |
+| **Energy Today** · **Energy Yesterday** · **Energy Total** | 오늘, 어제, 누적 전력 사용량을 kWh로 확인한다. |
+| **Status LED** · **Child Lock** | 표시등을 켜거나 끈다. **Child Lock**을 켜면 본체 버튼을 짧게 눌러도 콘센트 상태가 유지된다. 웹에서는 계속 켜고 끌 수 있다. |
+| **Power On Behavior** | 정전 후 전원이 돌아왔을 때의 동작을 **Restore**(이전 상태 유지), **Off**(끄기), **On**(켜기) 중에서 고른다. |
+| **Configuration → Protection** | **High temperature cutoff**에 온도(°C)를, **Sustained power cutoff**에 전력(W)과 지속 시간(초)을 입력한다. 사용할 항목을 체크하고 해당 **Apply**를 누른 뒤 **Saved**를 확인한다. |
+
+보호 차단으로 콘센트가 잠기면 **Last Protection Trip**에서 원인을, **Protection Status**에서 현재 상태를 확인한다. 원인을 해소한 뒤 Home Assistant나 본체 버튼으로 잠금을 해제한다. [차단 사유 확인과 잠금 해제](#차단-사유-확인과-잠금-해제)
+
+<a href="docs/images/plug-web.png"><img src="docs/images/plug-web.png" width="600" alt="실제 플러그 웹 화면. 위쪽에는 센서와 콘센트 조작 버튼이, 아래쪽에는 고온·과전력 보호 설정이 있다. MAC 주소와 IP 주소는 가렸다."></a>
 
 <a id="센서"></a>
 
@@ -212,12 +230,10 @@ substitutions:
 ### 여러 대를 구분하고 업데이트하기
 
 1. 플러그별로 기기 YAML 파일명과 `esphome.name`, `esphome.friendly_name`을 정한다. 각 플러그에는 Device Builder가 그 기기에 생성한 API 키를 유지한다. 네트워크 이름 뒤에는 MAC 주소 끝 여섯 자리가 붙는다.
-2. 같은 네트워크에서 `http://<플러그 IP>/`를 연다. 화면 상단의 모델명과 전체 MAC 주소를 확인하고, `Device alias`에 설치 위치를 적어 **Save**를 누른다. 별칭은 플러그에 저장되고 브라우저 탭에도 표시된다. 입력란을 비워 저장하면 지워진다.
+2. [플러그 웹 화면](#플러그-웹-화면)에서 각 플러그에 설치 위치를 별칭으로 저장한다. 별칭을 지우려면 입력란을 비워 저장한다.
 3. 무선 업데이트 전에 모델명·MAC과 대상 주소를 대조한다. 기기별 YAML의 `wifi.use_address`에 전체 호스트 이름(예: `ramax-rpg-722s-a1b2c3.local`)이나 예약한 IP를 지정한다.
 
-집 Wi-Fi에서 받은 IP는 Home Assistant의 기기 페이지에서 **진단 → Wi-Fi IP Address**로 확인한다. **기기 정보 → 기기 방문**을 누르면 플러그 웹 화면이 열린다. ESPHome Device Builder에서는 **Device Info → IP Address**에 주소가 표시된다.
-
-집 Wi-Fi에서 웹 주소에 접근하면 로그인 없이 상태 조회와 콘센트 조작이 가능하다. 화면 파일은 펌웨어에 포함된다. 복구 Wi-Fi에서는 집 Wi-Fi 설정 화면만 열린다.
+ESPHome Device Builder에서는 **Device Info → IP Address**에서 플러그 주소를 확인할 수 있다. 복구 Wi-Fi에 연결하면 [집 Wi-Fi 설정 화면](#wi-fi-복구)이 열린다.
 
 ### 기기 YAML에 WOL 버튼과 스크립트 추가하기
 
