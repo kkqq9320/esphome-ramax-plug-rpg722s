@@ -49,13 +49,18 @@ python -m esptool --chip esp8266 --port COM3 --baud 115200 --before no-reset --a
 
 ### 3. 기기 YAML에 RAMAX 패키지 붙여넣기
 
-1. Device Builder에서 **New Device → New Device Setup**을 누른다. 이름은 `ramax-rpg-722s`, Wi-Fi는 집의 **2.4 GHz** 네트워크로 설정하고 칩 종류에서 **ESP8266**을 고른다. 바로 설치할지 물으면 **Skip**을 선택한다.
+1. Device Builder에서 **New Device → New Device Setup**을 누른다. 첫 기기의 이름은 `ramax-rpg-722s`로 입력한다. 여러 대를 추가한다면 이 단계에서는 YAML 파일명이 겹치지 않도록 `ramax-living-room`처럼 위치별 이름을 쓴다. 집의 **2.4 GHz** Wi-Fi와 칩 종류 **ESP8266**을 고르고, 바로 설치할지 물으면 **Skip**을 누른다.
 2. 새 기기 카드에서 **Edit**를 누른다. 원래 YAML의 `wifi:` 아래에서 `ssid`와 `password`가 아래 예시와 같은지 확인한다. 다르면 그 두 줄을 메모장에 잠시 보관한다.
 3. 편집기에 **앱이 만든 `api:`부터 그 아래 들여쓴 `encryption:`과 `key:`까지** 남기고 나머지를 지운다. 아래 기본 YAML을 복사해 **남겨 둔 블록 다음 빈 줄**에 붙여 넣는다. `esphome:`은 맨 왼쪽에서 시작한다. [설치용 YAML 복사](examples/device-builder.yaml)
 
+두 이름에는 플러그마다 별도 식별 코드를 입력할 필요가 없다. RAMAX 패키지가 부팅할 때 MAC 주소 끝 여섯 자리를 자동으로 붙인다. 예를 들어 아래 값을 그대로 쓰고 MAC 끝이 `a1b2c3`이면 네트워크 이름은 `ramax-rpg-722s-a1b2c3`, Home Assistant 표시 이름은 `RAMAX RPG-722S a1b2c3`가 된다. 표시 이름에는 `거실 플러그`처럼 설치 위치를 써도 된다.
+
 ```yaml
 esphome:
+  # 두 이름 모두 MAC 주소 끝 6자리가 자동으로 붙으므로 식별 코드는 생략한다.
+  # 네트워크 이름. 영문 소문자·숫자·하이픈(-)으로 1~24자를 입력한다.
   name: ramax-rpg-722s
+  # Home Assistant 표시 이름. 한글·영문·공백 사용 가능, / 제외, 입력값은 UTF-8 기준 최대 120바이트.
   friendly_name: RAMAX RPG-722S
 
 packages:
@@ -64,6 +69,19 @@ packages:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+
+# 기본값을 바꾸려면 'substitutions:'와 바꿀 항목 앞의 '# '를 지운다.
+# substitutions:
+#   update_interval: 30s          # 내부 온도·전력량 등 일반 센서의 보고 간격
+#   power_min_interval_s: 10      # 전력이 변해도 직전 보고 후 기다릴 최소 시간(초)
+#   power_update_interval_s: 60   # 전력 변화가 작아도 다시 보고할 최대 간격(초)
+#   power_reportable_change_w: 3  # 직전 보고값과 비교해 조기 보고할 최소 변화량(W)
+#
+#   wifi_manual_ip:               # 고정 IP를 쓸 때만 이 줄과 아래 네 줄의 주석을 함께 해제
+#     static_ip: 192.168.0.101
+#     gateway: 192.168.0.1
+#     subnet: 255.255.255.0
+#     dns1: 192.168.0.1
 ```
 
 원래 Wi-Fi 두 줄이 예시와 달랐다면 `wifi:` 아래의 두 줄을 원래 값으로 바꾼다. **Save → 기기 카드의 ⋮ → Validate**를 누른다. `packages:` 한 줄 아래의 주소에서 RAMAX 보드 설정을 가져오며, 무선 업데이트에도 앱이 만든 기기 키가 적용된다.
@@ -187,7 +205,7 @@ Home Assistant의 기기 설정에서 `Status LED`를 끄면 콘센트 출력을
 
 일반 센서(내부 온도·전력량·수치 진단값)는 기본 30초마다 HA에 보고한다. `Power`는 5초마다 측정해 첫 값을 바로 보낸다. 그 뒤에는 직전 보고값에서 3 W 이상 변하면 마지막 보고 후 최소 10초가 지났을 때 최신값을 보낸다. 변화가 작아도 마지막 보고 후 60초가 되면 다시 보낸다.
 
-기기 YAML의 `substitutions`에서 바꿀 항목만 지정한 뒤 빌드해 설치한다. 아래는 [공용 패키지](rpg-722s.yaml)의 기본값이다.
+[설치용 YAML](examples/device-builder.yaml)에서 `# substitutions:`와 바꿀 항목 앞의 `# `를 지운 뒤 값을 수정한다. 이미 `substitutions:`를 쓰고 있다면 그 아래에서 해당 항목만 켠다. 아래는 기본값이다.
 
 ```yaml
 substitutions:
@@ -212,7 +230,7 @@ substitutions:
 
 ### DHCP와 고정 IP
 
-기본값은 DHCP다. 공유기에서 MAC 주소로 IP를 예약해도 기기 YAML은 그대로 쓴다. 플러그 자체에 주소를 지정하려면 3단계에서 편집한 기기 YAML에 아래 블록을 추가한다. 이미 `substitutions:`가 있으면 그 아래에 `wifi_manual_ip:`와 주소만 넣는다.
+DHCP를 쓰거나 공유기에서 IP를 예약하면 기기 YAML의 `wifi_manual_ip:`와 그 아래 네 줄은 모두 주석으로 둔다. 플러그에 고정 IP를 지정할 때만 이 다섯 줄 앞의 `# `를 지우고 아래처럼 주소를 적는다. `substitutions:`도 주석이라면 함께 해제한다.
 
 ```yaml
 substitutions:
@@ -223,13 +241,13 @@ substitutions:
     dns1: 192.168.0.1
 ```
 
-플러그마다 DHCP 자동 할당 범위 밖의 빈 주소를 고르고 게이트웨이·서브넷 마스크·DNS를 집 네트워크에 맞춘다. 새 설정을 빌드해 **현재 접속되는 IP**로 업데이트하고 재부팅한 뒤 새 주소로 접속한다. DHCP로 돌아갈 때는 추가한 `wifi_manual_ip` 설정을 지우고 같은 순서로 설치한다. [ESPHome 고정 IP 설정](https://esphome.io/components/wifi/#manual-ips)
+플러그마다 DHCP 자동 할당 범위 밖의 빈 주소를 고르고 게이트웨이·서브넷 마스크·DNS를 집 네트워크에 맞춘다. 새 설정을 빌드해 **현재 접속되는 IP**로 업데이트하고 재부팅한 뒤 새 주소로 접속한다. DHCP로 돌아갈 때는 `wifi_manual_ip:`와 주소 네 줄을 다시 주석 처리한다. 다른 설정도 모두 주석이면 `substitutions:`도 주석 처리하고 같은 순서로 설치한다. [ESPHome 고정 IP 설정](https://esphome.io/components/wifi/#manual-ips)
 
 고정 IP는 기기 YAML에 지정한 집 Wi-Fi에 적용된다. [복구 화면](#wi-fi-복구)에서 저장한 새 Wi-Fi 연결은 DHCP를 쓴다. 새 네트워크에도 고정 IP를 쓰려면 기기 YAML의 주소와 Wi-Fi 정보를 함께 바꿔 다시 빌드한다.
 
 ### 여러 대를 구분하고 업데이트하기
 
-1. 플러그별로 기기 YAML 파일명과 `esphome.name`, `esphome.friendly_name`을 정한다. 각 플러그에는 Device Builder가 그 기기에 생성한 API 키를 유지한다. 네트워크 이름 뒤에는 MAC 주소 끝 여섯 자리가 붙는다.
+1. Device Builder에서는 플러그별로 YAML 파일명을 구분하고 각 기기에 생성된 API 키를 유지한다. YAML 안의 `name`과 `friendly_name`은 여러 대에 같은 값을 써도 된다.
 2. [플러그 웹 화면](#플러그-웹-화면)에서 각 플러그에 설치 위치를 별칭으로 저장한다. 별칭을 지우려면 입력란을 비워 저장한다.
 3. 무선 업데이트 전에 모델명·MAC과 대상 주소를 대조한다. 기기별 YAML의 `wifi.use_address`에 전체 호스트 이름(예: `ramax-rpg-722s-a1b2c3.local`)이나 예약한 IP를 지정한다.
 

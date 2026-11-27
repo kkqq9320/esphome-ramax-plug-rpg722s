@@ -1,16 +1,16 @@
 # 로컬 개발용. 체크아웃한 RAMAX 패키지를 직접 빌드한다.
-substitutions:
-  wifi_manual_ip:  # DHCP by default. Uncomment the four lines below for a fixed IP.
-  #   static_ip: 192.168.0.101
-  #   gateway: 192.168.0.1
-  #   subnet: 255.255.255.0
-  #   dns1: 192.168.0.1
-
-  # Uncomment a setting to override the package default.
-  # update_interval: 30s          # Report temperature, energy and numeric diagnostics.
-  # power_min_interval_s: 10      # Minimum seconds between consecutive Power reports.
-  # power_update_interval_s: 60   # Report the latest Power after this many seconds.
-  # power_reportable_change_w: 3  # Watts above or below the last report for an early update.
+# 기본값을 바꾸려면 'substitutions:'와 바꿀 항목 앞의 '# '를 지운다.
+# substitutions:
+#   update_interval: 30s          # 내부 온도·전력량 등 일반 센서의 보고 간격
+#   power_min_interval_s: 10      # 전력이 변해도 직전 보고 후 기다릴 최소 시간(초)
+#   power_update_interval_s: 60   # 전력 변화가 작아도 다시 보고할 최대 간격(초)
+#   power_reportable_change_w: 3  # 직전 보고값과 비교해 조기 보고할 최소 변화량(W)
+#
+#   wifi_manual_ip:               # 고정 IP를 쓸 때만 이 줄과 아래 네 줄의 주석을 함께 해제
+#     static_ip: 192.168.0.101
+#     gateway: 192.168.0.1
+#     subnet: 255.255.255.0
+#     dns1: 192.168.0.1
 
 packages:
   plug: !include ../rpg-722s.yaml

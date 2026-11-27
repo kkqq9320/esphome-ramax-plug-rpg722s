@@ -1,6 +1,9 @@
 # 설치용. ESPHome Device Builder가 만든 api: 블록 아래에 붙여 넣는다.
 esphome:
+  # 두 이름 모두 MAC 주소 끝 6자리가 자동으로 붙으므로 식별 코드는 생략한다.
+  # 네트워크 이름. 영문 소문자·숫자·하이픈(-)으로 1~24자를 입력한다.
   name: ramax-rpg-722s
+  # Home Assistant 표시 이름. 한글·영문·공백 사용 가능, / 제외, 입력값은 UTF-8 기준 최대 120바이트.
   friendly_name: RAMAX RPG-722S
 
 packages:
@@ -9,3 +12,16 @@ packages:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+
+# 기본값을 바꾸려면 'substitutions:'와 바꿀 항목 앞의 '# '를 지운다.
+# substitutions:
+#   update_interval: 30s          # 내부 온도·전력량 등 일반 센서의 보고 간격
+#   power_min_interval_s: 10      # 전력이 변해도 직전 보고 후 기다릴 최소 시간(초)
+#   power_update_interval_s: 60   # 전력 변화가 작아도 다시 보고할 최대 간격(초)
+#   power_reportable_change_w: 3  # 직전 보고값과 비교해 조기 보고할 최소 변화량(W)
+#
+#   wifi_manual_ip:               # 고정 IP를 쓸 때만 이 줄과 아래 네 줄의 주석을 함께 해제
+#     static_ip: 192.168.0.101
+#     gateway: 192.168.0.1
+#     subnet: 255.255.255.0
+#     dns1: 192.168.0.1
