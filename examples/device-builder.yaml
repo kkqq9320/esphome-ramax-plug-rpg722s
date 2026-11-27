@@ -1,0 +1,11 @@
+# 설치용. ESPHome Device Builder가 만든 api: 블록 아래에 붙여 넣는다.
+esphome:
+  name: ramax-rpg-722s
+  friendly_name: RAMAX RPG-722S
+
+packages:
+  ramax: github://kkqq9320/esphome-ramax-plug-rpg722s/rpg-722s.yaml@v1.0.0
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password

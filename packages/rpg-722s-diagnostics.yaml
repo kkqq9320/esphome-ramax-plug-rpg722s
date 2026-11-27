@@ -1,0 +1,36 @@
+sensor:
+  - platform: wifi_signal
+    name: "Wi-Fi Signal"
+    entity_category: diagnostic
+    update_interval: ${update_interval}
+
+  - platform: template
+    name: "Thermistor ADC"
+    unit_of_measurement: "counts"
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: ${update_interval}
+    lambda: |-
+      if (!id(thermistor_adc_raw).has_state()) return {};
+      return id(thermistor_adc_raw).state;
+    entity_category: diagnostic
+    disabled_by_default: true
+
+  - platform: template
+    name: "CF Pulse Rate"
+    unit_of_measurement: "pulses/min"
+    state_class: measurement
+    icon: mdi:pulse
+    accuracy_decimals: 2
+    update_interval: ${update_interval}
+    lambda: |-
+      if (!id(cf_pulse_rate_raw).has_state()) return {};
+      return id(cf_pulse_rate_raw).state;
+    entity_category: diagnostic
+    disabled_by_default: true
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "Wi-Fi IP Address"
+      entity_category: diagnostic

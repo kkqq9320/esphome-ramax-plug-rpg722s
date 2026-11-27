@@ -1,0 +1,108 @@
+esphome:
+  includes:
+    - <LittleFS.h>
+    - <optional>
+  libraries:
+    - LittleFS
+  platformio_options:
+    board_build.ldscript: eagle.flash.2m64.ld
+  on_boot:
+    # Reserve the old ledger slot after all existing ESP8266 preferences.
+    - priority: -200
+      then:
+        - lambda: |-
+            using Ledger = std::array<uint64_t, 5>;
+            auto legacy = esphome::global_preferences->make_preference<Ledger>(0x52454E31, true);
+            auto &marker = id(energy_fs_marker);
+            marker = esphome::global_preferences->make_preference<bool>(0x52465331, true);
+            bool recorded = false;
+            const bool has_checkpoint = marker.load(&recorded) && recorded;
+            id(energy_fs_protected) = has_checkpoint;
+            const bool has_protection = ramax::protection_store.allocate_marker();
+            const bool mounted = LittleFS.setConfig(LittleFSConfig(!has_checkpoint && !has_protection)) && LittleFS.begin();
+            ramax::protection_store.load(mounted, millis());
+            if (!mounted) {
+              ESP_LOGE("energy", "Could not mount LittleFS");
+              return;
+            }
+            Ledger saved;
+            auto file = LittleFS.open("/energy-v1", "r");
+            if (file) {
+              if (file.size() != sizeof(saved) ||
+                  file.read(reinterpret_cast<uint8_t *>(saved.data()), sizeof(saved)) != sizeof(saved)) {
+                ESP_LOGE("energy", "Could not read the energy checkpoint");
+                return;
+              }
+              id(energy_ledger) = saved;
+              id(energy_last_saved) = saved;
+              ESP_LOGI("energy", "Restored energy from LittleFS");
+            } else if (has_checkpoint || LittleFS.exists("/energy-v1")) {
+              ESP_LOGE("energy", "Expected energy checkpoint is unavailable");
+              return;
+            } else if (legacy.load(&saved)) {
+              id(energy_ledger) = saved;
+            }
+            id(energy_last_checkpoint_ms) = millis();
+            id(energy_fs_ready) = true;
+
+  on_shutdown:
+    - priority: -201
+      then:
+        - lambda: |-
+            if (id(energy_fs_ready)) {
+              id(cf_pulse_rate_raw).update();
+              id(checkpoint_energy).execute();
+            }
+
+globals:
+  - id: energy_fs_marker
+    type: esphome::ESPPreferenceObject
+  - id: energy_fs_ready
+    type: bool
+  - id: energy_fs_protected
+    type: bool
+  - id: energy_last_saved
+    type: std::optional<std::array<uint64_t, 5>>
+  - id: energy_last_checkpoint_ms
+    type: uint32_t
+
+script:
+  - id: checkpoint_energy
+    then:
+      - lambda: |-
+          const auto &ledger = id(energy_ledger);
+          auto &previous = id(energy_last_saved);
+          if (!previous || *previous != ledger) {
+            // Arduino syncs immediately on open. Never truncate the committed ledger.
+            const char *path = previous ? "/energy-v1" : "/energy-new";
+            auto file = LittleFS.open(path, previous ? "r+" : "w");
+            if (!file || file.write(reinterpret_cast<const uint8_t *>(ledger.data()), sizeof(ledger)) != sizeof(ledger)) {
+              ESP_LOGW("energy", "Could not write energy checkpoint");
+              return;
+            }
+            file.close();
+            // Arduino File::close does not return the LittleFS commit result.
+            auto check = LittleFS.open(path, "r");
+            std::array<uint64_t, 5> saved;
+            if (!check || check.size() != sizeof(saved) ||
+                check.read(reinterpret_cast<uint8_t *>(saved.data()), sizeof(saved)) != sizeof(saved) || saved != ledger) {
+              ESP_LOGW("energy", "Could not verify energy checkpoint");
+              return;
+            }
+            check.close();
+            if (!previous && !LittleFS.rename(path, "/energy-v1")) {
+              ESP_LOGW("energy", "Could not commit first energy checkpoint");
+              return;
+            }
+            previous = saved;
+            ESP_LOGI("energy", "Saved energy to LittleFS");
+          }
+          // The ordinary settings sector is marked once, never on periodic energy changes.
+          if (!id(energy_fs_protected)) {
+            const bool recorded = true;
+            if (id(energy_fs_marker).save(&recorded) && esphome::global_preferences->sync()) {
+              id(energy_fs_protected) = true;
+            } else {
+              ESP_LOGW("energy", "Could not protect the initialized filesystem");
+            }
+          }

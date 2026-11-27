@@ -1,0 +1,68 @@
+packages:
+  ip_settings:
+    wifi: "${ {'manual_ip': wifi_manual_ip} if wifi_manual_ip != {} else {} }"
+  board: !include packages/rpg-722s.yaml
+  diagnostics: !include packages/rpg-722s-diagnostics.yaml
+  web_alias: !include packages/rpg-722s-web-alias.yaml
+
+substitutions:
+  wifi_manual_ip: {}
+  update_interval: 30s
+  power_min_interval_s: 10
+  power_update_interval_s: 60
+  power_reportable_change_w: 3
+
+esphome:
+  name: ramax-rpg-722s
+  name_add_mac_suffix: true
+  friendly_name: RAMAX RPG-722S
+  includes:
+    - web/wifi_recovery.h
+    - web/protection_settings.h
+  libraries:
+    - DNSServer
+
+wifi:
+  # Select our home network at boot, including a previously saved portal override.
+  fast_connect: true
+  reboot_timeout: 0s
+  ap:
+    ap_timeout: 90s
+  on_connect:
+    - script.execute: update_indicator
+  on_disconnect:
+    - script.execute: update_indicator
+
+safe_mode:
+  # ESPHome omits normal boot automations in OTA recovery.
+  on_safe_mode:
+    - lambda: ramax::recovery.configure_ap();
+
+api:
+  reboot_timeout: 0s
+  actions:
+    # Migrate the last reported state from firmware without saved outlet state.
+    - action: adopt_outlet_state
+      variables:
+        was_on: bool
+      then:
+        - lambda: |-
+            if (!id(outlet_relay).has_state() && ramax::protection.ready &&
+                (!was_on || ramax::protection.may_turn_on(millis()))) {
+              id(outlet_relay).publish_state(was_on);
+            }
+
+web_server:
+  version: 1
+  port: 80
+  css_url: ""
+  # The v1 HTML renderer in ESPHome 2026.11.0 needs the embedded script URL.
+  js_url: /0.js
+  css_include: web/plug.css
+  js_include: web/plug.js
+  log: false
+  ota: false
+
+ota:
+  - platform: esphome
+    encryption:

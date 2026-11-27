@@ -1,0 +1,82 @@
+packages:
+  energy_storage: !include rpg-722s-energy-storage.yaml
+
+substitutions:
+  # Optional opening balances for a meter moving from another source (micro-Wh).
+  energy_opening_total_uwh: "0"
+  energy_opening_today_uwh: "0"
+  energy_opening_yesterday_uwh: "UINT64_MAX"
+  energy_opening_seoul_day: "0"
+
+time:
+  - platform: sntp
+    id: energy_clock
+    timezone: Asia/Seoul
+
+globals:
+  - id: energy_ledger
+    type: std::array<uint64_t, 5>
+    initial_value: '{${energy_opening_total_uwh}, ${energy_opening_today_uwh}, ${energy_opening_yesterday_uwh}, ${energy_opening_seoul_day}, 0}'
+
+interval:
+  - interval: ${update_interval}
+    then:
+      - script.execute:
+          id: account_energy
+          delta_uwh: 0
+          report: true
+
+script:
+  - id: account_energy
+    parameters:
+      delta_uwh: uint64_t
+      report: bool
+    then:
+      - lambda: |-
+          if (!id(energy_fs_ready)) return;
+          auto &[total, today, yesterday, day, undated] = id(energy_ledger);
+          total += delta_uwh;
+          undated += delta_uwh;
+          const auto now = id(energy_clock).now();
+          // Seoul is UTC+9 year-round. Consecutive numbers span month/year boundaries.
+          const uint64_t local_day = now.is_valid() ? (int64_t(now.timestamp) + 9 * 3600) / 86400 : 0;
+          const bool dated = local_day != 0 && local_day >= day;
+          if (dated) {
+            if (local_day != day) {
+              if (day != 0) yesterday = local_day == day + 1 ? today : 0;
+              today = 0;
+              day = local_day;
+            }
+            today += undated;
+            undated = 0;
+          }
+          if (report) {
+            constexpr double uwh_per_kwh = 1.0e9;
+            id(total_energy).publish_state(total / uwh_per_kwh);
+            id(today_energy).publish_state(dated ? today / uwh_per_kwh : NAN);
+            id(yesterday_energy).publish_state(dated && yesterday != UINT64_MAX ? yesterday / uwh_per_kwh : NAN);
+          }
+
+          const uint32_t elapsed_ms = millis() - id(energy_last_checkpoint_ms);
+          if (elapsed_ms >= 300000UL) {
+            id(energy_last_checkpoint_ms) = millis();
+            id(checkpoint_energy).execute();
+          }
+
+sensor:
+  - <<: &energy_sensor
+      platform: template
+      device_class: energy
+      unit_of_measurement: kWh
+      accuracy_decimals: 2
+      update_interval: never
+    id: total_energy
+    name: "Energy Total"
+    # A power cut can restore a slightly lower checkpoint.
+    state_class: total
+  - <<: *energy_sensor
+    id: today_energy
+    name: "Energy Today"
+  - <<: *energy_sensor
+    id: yesterday_energy
+    name: "Energy Yesterday"

@@ -1,0 +1,16 @@
+esphome:
+  includes:
+    - ../web/device_alias.h
+  on_boot:
+    - priority: 599
+      then:
+        - lambda: web_server_base::global_web_server_base->add_handler(&ramax::device_alias);
+    # The shared LittleFS volume is mounted at -200.
+    - priority: -202
+      then:
+        - lambda: ramax::device_alias.begin();
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: ramax::device_alias.service();

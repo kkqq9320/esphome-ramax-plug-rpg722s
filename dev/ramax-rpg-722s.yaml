@@ -1,0 +1,29 @@
+# 로컬 개발용. 체크아웃한 RAMAX 패키지를 직접 빌드한다.
+substitutions:
+  wifi_manual_ip:  # DHCP by default. Uncomment the four lines below for a fixed IP.
+  #   static_ip: 192.168.0.101
+  #   gateway: 192.168.0.1
+  #   subnet: 255.255.255.0
+  #   dns1: 192.168.0.1
+
+  # Uncomment a setting to override the package default.
+  # update_interval: 30s          # Report temperature, energy and numeric diagnostics.
+  # power_min_interval_s: 10      # Minimum seconds between consecutive Power reports.
+  # power_update_interval_s: 60   # Report the latest Power after this many seconds.
+  # power_reportable_change_w: 3  # Watts above or below the last report for an early update.
+
+packages:
+  plug: !include ../rpg-722s.yaml
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  # encryption:                 # Uncomment both lines for an encrypted Home Assistant connection.
+  #   key: !secret ramax_api_key
+
+ota:
+  - platform: esphome
+    encryption:
+      key: !secret ramax_api_key

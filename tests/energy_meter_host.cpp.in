@@ -1,0 +1,218 @@
+// Compile the ESPHome YAML lambdas against a controllable clock and LittleFS store.
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <optional>
+
+using Ledger = std::array<uint64_t, 5>;
+Ledger energy_ledger;
+uint32_t clock_ms, energy_last_checkpoint_ms;
+uint32_t millis() { return clock_ms; }
+
+struct Time {
+  int64_t timestamp;
+  bool is_valid() const { return timestamp >= 1609459200; }
+};
+struct {
+  Time current;
+  Time now() const { return current; }
+} energy_clock;
+
+struct Sensor {
+  float state;
+  void publish_state(float x) { state = x; }
+} total_energy, today_energy, yesterday_energy;
+
+struct Image {
+  Ledger durable{}, temporary{};
+  size_t durable_size = 0, temporary_size = 0;
+  bool temporary_exists = false;
+  bool exists = false, mountable = false, fail_commit = false, bad_size = false;
+  unsigned writes = 0, formats = 0, warnings = 0;
+} flash;
+
+struct LittleFSConfig { explicit LittleFSConfig(bool value) : auto_format(value) {} bool auto_format; };
+struct File {
+  bool opened, writable, staging;
+  Ledger staged{};
+  explicit operator bool() const { return opened; }
+  size_t size() const { return flash.bad_size ? 3 : (staging ? flash.temporary_size : flash.durable_size); }
+  size_t read(uint8_t *out, size_t len) { std::memcpy(out, (staging ? flash.temporary : flash.durable).data(), len); return len; }
+  size_t write(const uint8_t *in, size_t len) { assert(writable); std::memcpy(staged.data(), in, len); return len; }
+  void close() {
+    if (opened && writable && !flash.fail_commit) {
+      ++flash.writes;
+      (staging ? flash.temporary : flash.durable) = staged;
+      (staging ? flash.temporary_size : flash.durable_size) = sizeof(staged);
+    }
+    opened = false;
+  }
+};
+struct {
+  bool auto_format = false;
+  bool setConfig(LittleFSConfig config) { auto_format = config.auto_format; return true; }
+  bool begin() {
+    if (!flash.mountable && auto_format) { ++flash.formats; flash.mountable = true; flash.exists = false; }
+    return flash.mountable;
+  }
+  bool exists(const char *path) {
+    return std::strcmp(path, "/energy-new") == 0 ? flash.temporary_exists : flash.exists;
+  }
+  File open(const char *path, const char *mode) {
+    const bool staging = std::strcmp(path, "/energy-new") == 0;
+    if (mode[0] == 'w') {
+      (staging ? flash.temporary_exists : flash.exists) = true;
+      (staging ? flash.temporary_size : flash.durable_size) = 0;
+    }
+    return {exists(path), mode[0] == 'w' || std::strcmp(mode, "r+") == 0, staging};
+  }
+  bool rename(const char *from, const char *to) {
+    assert(std::strcmp(from, "/energy-new") == 0 && std::strcmp(to, "/energy-v1") == 0);
+    if (!flash.temporary_exists) return false;
+    flash.durable = flash.temporary;
+    flash.durable_size = flash.temporary_size;
+    flash.exists = true;
+    flash.temporary_exists = false;
+    return true;
+  }
+} LittleFS;
+struct Preference {
+  static inline bool protected_volume = false;
+  bool load(bool *out) { *out = protected_volume; return protected_volume; }
+  bool load(Ledger *) { return false; }
+  bool save(const bool *value) { protected_volume = *value; return true; }
+} energy_fs_marker;
+bool energy_fs_ready, energy_fs_protected;
+std::optional<Ledger> energy_last_saved;
+namespace esphome {
+struct Preferences {
+  template <typename T> Preference make_preference(uint32_t, bool persistent) {
+    assert(persistent); return {};
+  }
+  bool sync() { return true; }
+} prefs;
+auto *global_preferences = &prefs;
+}
+namespace ramax {
+struct {
+  bool initialized = false;
+  bool mounted = false;
+  bool allocate_marker() { return initialized; }
+  void load(bool ok, uint32_t) { mounted = ok; }
+} protection_store;
+}
+#define id(x) x
+#define ESP_LOGI(...) ((void)0)
+#define ESP_LOGW(...) (++flash.warnings)
+#define ESP_LOGE(...) (++flash.warnings)
+struct {
+  void execute() {
+    SAVE_LAMBDA
+  }
+} checkpoint_energy;
+void boot() {
+  energy_clock.current = {0};
+  energy_ledger = {0, 0, UINT64_MAX, 0, 0};
+  clock_ms = 0;
+  energy_fs_ready = energy_fs_protected = false;
+  energy_last_saved.reset();
+  BOOT_LAMBDA
+}
+void tick(uint64_t delta_uwh, bool report = true) {
+  TICK_LAMBDA
+}
+struct {
+  uint64_t pending = 0;
+  void update() { tick(pending); pending = 0; }
+} cf_pulse_rate_raw;
+void shutdown() {
+  SHUTDOWN_LAMBDA
+}
+int main() {
+  boot();
+  flash.fail_commit = true;
+  clock_ms = 300000;
+  tick(100);
+  assert(flash.temporary_exists && !flash.exists && !Preference::protected_volume);
+  flash.fail_commit = false;
+  boot();
+  assert(energy_fs_ready && !energy_last_saved && energy_ledger[0] == 0);
+  // 2026-12-31 23:59:59 in Seoul, then 2027-01-01.
+  constexpr int64_t midnight = 1798729200;
+  boot();
+  tick(100000000);
+  assert(total_energy.state == 0.1f && std::isnan(today_energy.state));
+  tick(100000000, false);
+  assert(total_energy.state == 0.1f && energy_ledger[0] == 200000000);
+  energy_clock.current = {midnight - 1};
+  tick(0);
+  assert(today_energy.state == 0.2f && std::isnan(yesterday_energy.state));
+  energy_clock.current = {midnight};
+  tick(300000000);
+  assert(today_energy.state == 0.3f && yesterday_energy.state == 0.2f);
+  clock_ms = 299999;
+  tick(0);
+  assert(flash.writes == 0);
+  clock_ms = 300000;
+  tick(0);
+  assert(flash.writes == 1 && total_energy.state == 0.5f);
+  clock_ms += 300000;
+  tick(0);
+  assert(flash.writes == 1);
+  tick(400000000);
+  assert(total_energy.state == 0.9f);
+  boot();
+  tick(0);
+  assert(total_energy.state == 0.5f && std::isnan(today_energy.state));
+  energy_clock.current = {midnight + 1};
+  tick(100000000);
+  assert(total_energy.state == 0.6f && today_energy.state == 0.4f && yesterday_energy.state == 0.2f);
+  energy_clock.current = {midnight + 2 * 86400};
+  tick(0);
+  assert(today_energy.state == 0.0f && yesterday_energy.state == 0.0f);
+  energy_clock.current = {midnight};  // SNTP correction must not roll the ledger back.
+  tick(100000000);
+  assert(std::isnan(today_energy.state));
+  clock_ms = 300000;
+  tick(0);
+  boot();
+  energy_clock.current = {midnight + 2 * 86400};
+  tick(0);
+  assert(total_energy.state == 0.7f && today_energy.state == 0.1f);
+  // A failed close cannot advance the cached checkpoint; retry next interval.
+  flash.fail_commit = true;
+  clock_ms = 300000;
+  tick(100000000);
+  auto attempts = flash.warnings;
+  assert(attempts > 0 && flash.durable[0] == 700000000);
+  flash.fail_commit = false;
+  clock_ms += 300000;
+  tick(0);
+  assert(flash.durable[0] == 800000000);
+  cf_pulse_rate_raw.pending = 1500;
+  unsigned before_shutdown = flash.writes;
+  shutdown();
+  assert(flash.writes == before_shutdown + 1 && flash.durable[0] == 800001500);
+  shutdown();
+  assert(flash.writes == before_shutdown + 1);
+  boot();
+  assert(energy_ledger[0] == 800001500);
+  flash.bad_size = true;
+  boot();
+  assert(!energy_fs_ready && flash.warnings > attempts);
+  flash.bad_size = false;
+  flash.mountable = false;
+  boot();
+  assert(!energy_fs_ready && flash.formats == 1 && flash.durable[0] == 800001500);
+  Preference::protected_volume = false;
+  ramax::protection_store.initialized = true;
+  boot();
+  assert(!ramax::protection_store.mounted && flash.formats == 1);
+  flash.mountable = true;
+  flash.bad_size = true;
+  boot();
+  assert(ramax::protection_store.mounted && !energy_fs_ready);
+
+}

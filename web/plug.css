@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light dark;
+  font-family: Inter, system-ui, sans-serif;
+}
+body { margin: 0; }
+article { max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.1rem; }
+#device-identity { display: grid; gap: .3rem; margin-bottom: 1rem; }
+#device-identity > * { margin: 0; overflow-wrap: anywhere; }
+#device-identity p:first-of-type { font-family: ui-monospace, monospace; }
+#device-identity p:empty { display: none; }
+#device-alias { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .65rem; margin-bottom: 1.5rem; }
+#device-alias input { font: inherit; min-height: 2.25rem; width: min(15rem, 100%); box-sizing: border-box; padding: 0 .5rem; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th, td { border-bottom: 1px solid GrayText; padding: .65rem .25rem; }
+td:nth-child(2) { font-variant-numeric: tabular-nums; }
+button, select { min-height: 2.5rem; font: inherit; }
+
+#protection { margin: 2rem 0; }
+#protection h3 { font-size: 1rem; }
+#protection form { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem 1rem; padding: 1rem 0; border-top: 1px solid GrayText; }
+#protection label { display: grid; gap: .25rem; }
+#protection .protection-toggle { display: flex; align-items: center; gap: .5rem; flex-basis: 100%; font-weight: 600; }
+#protection input[type=number] { width: 7rem; min-height: 2.25rem; padding: 0 .5rem; font: inherit; }
+#protection output { align-self: center; }

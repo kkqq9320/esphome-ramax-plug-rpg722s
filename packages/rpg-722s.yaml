@@ -1,0 +1,366 @@
+packages:
+  energy: !include rpg-722s-energy.yaml
+  protection: !include rpg-722s-protection.yaml
+
+substitutions:
+  watts_per_pulse_per_minute: "0.125"
+  wifi_recovery_hold_time: 6s
+
+esphome:
+  min_version: 2026.11.0
+  project:
+    name: kkqq9320.ramax-rpg-722s
+    version: "1.0.0"
+  on_boot:
+    - priority: 600
+      then:
+        # Register before the regular web server claims the root URL.
+        - lambda: |-
+            ramax::recovery.configure_ap();
+            web_server_base::global_web_server_base->add_handler(&ramax::recovery);
+        - lambda: |-
+            auto &memory = id(outlet_memory);
+            // Keep the original Outlet flash key and allocation order across the display rename.
+            memory = esphome::global_preferences->make_preference<bool>(esphome::fnv1_hash("outlet"), true);
+            auto &policy = *id(power_on_behavior);
+            auto &policy_memory = id(power_on_memory);
+            policy_memory = policy.make_entity_preference<size_t>(0, true);
+            size_t index;
+            if (policy_memory.load(&index) && policy.has_index(index)) {
+              policy.publish_state(index);
+            }
+    - priority: 200
+      then:
+        - lambda: ramax::recovery.remember_station();
+
+mdns:
+  disabled: false
+
+esp8266:
+  board: esp_wroom_02
+  board_flash_mode: dio
+  early_pin_init: false
+
+logger:
+  level: INFO
+
+globals:
+  # Restore the displayed state without driving either relay coil.
+  - id: outlet_memory
+    type: esphome::ESPPreferenceObject
+  - id: power_on_memory
+    type: esphome::ESPPreferenceObject
+
+output:
+  - platform: gpio
+    id: set_coil
+    pin: GPIO5
+  - platform: gpio
+    id: reset_coil
+    pin: GPIO4
+  - platform: gpio
+    id: blue_led
+    pin: GPIO13
+  - platform: gpio
+    id: red_led
+    pin: GPIO15
+
+script:
+  - id: report_power
+    then:
+      - lambda: |-
+          constexpr double min_s = ${power_min_interval_s};
+          constexpr double max_s = ${power_update_interval_s};
+          constexpr double delta_w = ${power_reportable_change_w};
+          static_assert(min_s >= 0 && max_s >= 0.001 && min_s <= max_s && max_s <= 2147483,
+                        "Power reporting requires 0 <= min <= max and a positive maximum in seconds");
+          static_assert(delta_w >= 0 && delta_w <= std::numeric_limits<float>::max(),
+                        "power_reportable_change_w must be a finite, non-negative wattage");
+          constexpr uint32_t min_ms = uint32_t(min_s * 1000);
+          constexpr uint32_t max_ms = uint32_t(max_s * 1000);
+          static uint32_t last_report_ms = 0;
+          if (!id(measured_power).has_state()) return;
+          const float watts = id(measured_power).state;
+          const float previous = id(reported_power).state;
+          const auto now = millis();
+          const auto elapsed = uint32_t(now - last_report_ms);
+          const bool changed = std::isfinite(watts) != std::isfinite(previous) ||
+                               (watts != previous && std::fabs(watts - previous) >= delta_w);
+          uint32_t wait_ms;
+          if (!id(reported_power).has_state() || elapsed >= max_ms || (changed && elapsed >= min_ms)) {
+            last_report_ms = now;
+            id(reported_power).publish_state(watts);
+            wait_ms = max_ms;
+          } else {
+            wait_ms = (changed ? min_ms : max_ms) - elapsed;
+          }
+          // Recheck the latest sample at the pending change or heartbeat deadline.
+          App.scheduler.set_timeout(id(reported_power), "power_report", wait_ms, [] { id(report_power).execute(); });
+
+  - id: pulse_outlet
+    parameters:
+      target_on: bool
+      force: bool
+    then:
+      - lambda: |-
+          // A restored display value does not prove that this boot drove the coil.
+          static int8_t last_driven = -1;
+          if (!force && last_driven == static_cast<int8_t>(target_on)) return;
+          auto *coil = target_on ? id(set_coil) : id(reset_coil);
+          coil->turn_on();
+          // Release the coil before the main loop can enter blocking OTA reception.
+          ::delayMicroseconds(40000);
+          coil->turn_off();
+          last_driven = target_on;
+
+  - id: update_indicator
+    then:
+      - lambda: |-
+          if (ramax::protection.confirming(millis())) {
+            const bool red = ramax::protection.confirmation_red(millis());
+            id(red_led).set_state(red);
+            id(blue_led).set_state(!red);
+            return;
+          }
+          const bool enabled = id(indicator_enabled).state;
+          if (enabled && ramax::recovery.should_blink(id(wifi_reconnect_blink).state)) {
+            const bool off = id(outlet_relay).has_state() && !id(outlet_relay).state;
+            const bool lit = (millis() / 500) % 2 == 0;
+            id(red_led).set_state(lit && off);
+            id(blue_led).set_state(lit && !off);
+            return;
+          }
+          const bool show = enabled && id(outlet_relay).has_state();
+          const bool on = id(outlet_relay).state;
+          id(blue_led).set_state(show && on);
+          id(red_led).set_state(show && !on);
+
+  - id: hold_for_wifi
+    then:
+      - delay: ${wifi_recovery_hold_time}
+      - lambda: ramax::recovery.on_button_hold();
+
+interval:
+  - interval: 50ms
+    then:
+      - lambda: ramax::recovery.service();
+  - interval: 100ms
+    then:
+      - script.execute: update_indicator
+
+# Coil ordering follows the Tasmota template. Physical contact polarity is unverified.
+switch:
+  - platform: template
+    id: outlet_relay
+    name: "Plug"
+    restore_mode: DISABLED
+    optimistic: false
+    turn_on_action:
+      - lambda: |-
+          if (!ramax::protection.may_turn_on(millis())) return;
+          id(pulse_outlet).execute(true, false);
+          id(outlet_relay).publish_state(true);
+    turn_off_action:
+      - lambda: |-
+          ramax::protection.power_off();
+          id(pulse_outlet).execute(false, false);
+          id(outlet_relay).publish_state(false);
+    on_state:
+      - lambda: |-
+          if (!id(outlet_memory).save(&x) || !esphome::global_preferences->sync()) {
+            ESP_LOGW("outlet", "Could not persist outlet state");
+          }
+      - script.execute: update_indicator
+
+  - platform: template
+    id: indicator_enabled
+    name: "Status LED"
+    entity_category: config
+    optimistic: true
+    initial_state: true
+    restore_state:
+      storage: flash
+    on_state:
+      - script.execute: update_indicator
+
+  - platform: template
+    id: child_lock
+    name: "Child Lock"
+    entity_category: config
+    # Allocate new flash settings after the existing LED and outlet slots.
+    setup_priority: 590
+    optimistic: true
+    initial_state: false
+    restore_state:
+      storage: flash
+    on_state:
+      - lambda: |-
+          if (!esphome::global_preferences->sync()) {
+            ESP_LOGW("child_lock", "Could not persist child lock");
+          }
+
+  - platform: template
+    id: wifi_reconnect_blink
+    name: "Wi-Fi Reconnect Blink"
+    entity_category: diagnostic
+    disabled_by_default: true
+    # Allocate this ESP8266 flash preference after the existing settings.
+    setup_priority: -100
+    optimistic: true
+    initial_state: false
+    restore_state:
+      storage: flash
+    on_state:
+      - script.execute: update_indicator
+
+select:
+  - platform: template
+    id: power_on_behavior
+    name: "Power On Behavior"
+    entity_category: config
+    options: ["Restore", "Off", "On"]
+    initial_option: "Restore"
+    set_action:
+      - lambda: |-
+          const size_t index = id(power_on_behavior).index_of(x.c_str()).value();
+          if (!id(power_on_memory).save(&index)) {
+            ESP_LOGW("power_on", "Could not stage power-on behavior");
+            return;
+          }
+          id(power_on_behavior).publish_state(index);
+          if (!esphome::global_preferences->sync()) {
+            ESP_LOGW("power_on", "Flash write pending for power-on behavior");
+          }
+
+binary_sensor:
+  - platform: gpio
+    id: local_button
+    internal: true
+    pin:
+      number: GPIO16
+      mode: INPUT
+      inverted: true
+    use_interrupt: false
+    filters:
+      - delayed_on_off: 20ms
+    on_press:
+      - lambda: |-
+          id(button_press_ms) = millis();
+          id(ignore_protection_click) = ramax::protection.confirming(millis());
+      - script.execute: hold_for_wifi
+    on_release:
+      - script.stop: hold_for_wifi
+      - lambda: |-
+          if (millis() - id(button_press_ms) > 800) ramax::protection.cancel_clicks();
+    on_click:
+      min_length: 40ms
+      max_length: 800ms
+      then:
+        - lambda: |-
+            auto &p = ramax::protection;
+            const auto now = millis();
+            if (id(ignore_protection_click) || p.confirming(now) || !p.ready || p.storage_fault) return;
+            if (!p.record.locks) {
+              if (!id(child_lock).state) id(outlet_relay).toggle();
+            } else if (p.on_short_release(now)) {
+              id(unlock_protection).execute();
+            }
+
+sensor:
+  - platform: pulse_counter
+    id: cf_pulse_rate_raw
+    internal: true
+    pin:
+      number: GPIO14
+      mode: INPUT_PULLUP
+    update_interval: 5s
+    total:
+      id: cf_interval_pulses
+      internal: true
+      on_raw_value:
+        - lambda: |-
+            static uint64_t pulse_count = 0;
+            if (x > 0) {
+              pulse_count += static_cast<uint32_t>(x);
+              // Reset publishes zero synchronously, including for the first interval.
+              id(cf_pulse_rate_raw).set_total_pulses(0);
+              return;
+            }
+            constexpr double uwh_per_pulse = ${watts_per_pulse_per_minute} * 1000000.0 / 60.0;
+            const uint64_t energy_uwh = static_cast<uint64_t>(std::llround(pulse_count * uwh_per_pulse));
+            static uint64_t previous_uwh = 0;
+            id(account_energy).execute(energy_uwh - previous_uwh, false);
+            previous_uwh = energy_uwh;
+
+  - platform: copy
+    source_id: cf_pulse_rate_raw
+    id: measured_power
+    internal: true
+    on_value:
+      - lambda: |-
+          if (ramax::protection.on_power(x, millis())) id(trip_protection).execute();
+      - script.execute: report_power
+    filters:
+      - multiply: ${watts_per_pulse_per_minute}
+
+  - platform: adc
+    id: thermistor_adc_raw
+    internal: true
+    pin: A0
+    raw: true
+    device_class: ""
+    unit_of_measurement: counts
+    accuracy_decimals: 0
+    update_interval: 10s
+
+  - platform: copy
+    source_id: thermistor_adc_raw
+    id: measured_temperature
+    internal: true
+    on_value:
+      - lambda: |-
+          auto &p = ramax::protection;
+          if (p.on_temperature(x, millis())) id(trip_protection).execute();
+          if (p.pending_boot_on && p.may_turn_on(millis())) {
+            p.pending_boot_on = false;
+            id(outlet_relay).turn_on();
+          }
+          id(report_protection).execute();
+    filters:
+      - lambda: |-
+          // Lower ADC bounds for the stock temperature steps, from 82 C to -13 C.
+          static constexpr uint16_t lower_bounds[] = {
+              26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37,
+              38, 40, 41, 42, 44, 45, 47, 49, 50, 52, 54, 56,
+              58, 60, 62, 64, 67, 69, 72, 74, 77, 80, 83, 86,
+              89, 93, 96, 100, 104, 108, 112, 117, 121, 126, 131, 136,
+              142, 147, 153, 159, 166, 173, 180, 187, 195, 203, 211, 220,
+              229, 239, 249, 259, 270, 281, 293, 306, 319, 332, 347, 361,
+              377, 393, 410, 427, 445, 464, 484, 505, 527, 549, 572, 597,
+              622, 648, 676, 704, 733, 764, 796, 828, 862, 897, 933, 970,
+          };
+          if (std::isnan(x) || x < lower_bounds[0]) return NAN;
+          auto next = std::upper_bound(std::begin(lower_bounds), std::end(lower_bounds), x);
+          return 83.0f - (next - std::begin(lower_bounds));
+
+  - platform: template
+    id: reported_power
+    name: "Power"
+    device_class: power
+    state_class: measurement
+    icon: mdi:flash
+    unit_of_measurement: "W"
+    accuracy_decimals: 1
+    update_interval: never
+
+  - platform: template
+    name: "Internal Temperature"
+    device_class: temperature
+    state_class: measurement
+    icon: mdi:thermometer
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+    update_interval: ${update_interval}
+    lambda: |-
+      if (!id(measured_temperature).has_state()) return {};
+      return id(measured_temperature).state;

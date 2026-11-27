@@ -1,0 +1,143 @@
+packages:
+  controls: !include rpg-722s-protection-controls.yaml
+
+esphome:
+  includes:
+    - outlet_protection.h
+    - outlet_protection_store.h
+    - protection_runtime.h
+    - protection_controls.h
+  on_boot:
+    - priority: 599
+      then:
+        - lambda: web_server_base::global_web_server_base->add_handler(&ramax::protection_settings);
+    # The existing preference slots are allocated before protection storage is read at -200.
+    - priority: -201
+      then:
+        - lambda: |-
+            auto &p = ramax::protection;
+            if (!p.ready || p.storage_fault || p.record.locks) {
+              id(pulse_outlet).execute(false, true);
+              id(outlet_relay).publish_state(false);
+            } else {
+              const auto option = id(power_on_behavior).current_option();
+              const bool cold = ESP.getResetInfoPtr()->reason == REASON_DEFAULT_RST;
+              bool previous;
+              if (cold && option == "Off") {
+                id(outlet_relay).turn_off();
+              } else if (cold && option == "On") {
+                if (p.may_turn_on(millis())) id(outlet_relay).turn_on();
+                else p.pending_boot_on = true;
+              } else if (id(outlet_memory).load(&previous)) {
+                id(outlet_relay).publish_state(previous);
+              }
+            }
+            id(report_protection).execute();
+
+globals:
+  - id: button_press_ms
+    type: uint32_t
+  - id: ignore_protection_click
+    type: bool
+
+binary_sensor:
+  - platform: template
+    id: protection_locked
+    name: "Protection Locked"
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: template
+    id: protection_status
+    name: "Protection Status"
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    id: last_protection_trip
+    name: "Last Protection Trip"
+    entity_category: diagnostic
+    update_interval: never
+
+script:
+  - id: unlock_protection
+    then:
+      - lambda: |-
+          auto &p = ramax::protection;
+          if (!p.may_unlock(millis())) {
+            id(report_protection).execute();
+            return;
+          }
+          auto cleared = p.record;
+          cleared.locks = 0;
+          cleared.release_limit = 0;
+          if (ramax::protection_store.save(cleared)) {
+            p.finish_unlock(millis());
+            id(update_indicator).execute();
+          }
+          id(report_protection).execute();
+  - id: trip_protection
+    then:
+      - lambda: |-
+          id(pulse_outlet).execute(false, true);
+          id(outlet_relay).publish_state(false);
+          ramax::protection_store.save_trip();
+          id(update_indicator).execute();
+          id(report_protection).execute();
+  - id: report_protection
+    then:
+      - lambda: |-
+          const auto &p = ramax::protection;
+          if (!p.ready && !p.storage_fault) return;
+          const auto &r = p.record;
+          if (p.ready && !p.storage_fault) {
+            auto publish = [](auto *entity, auto value) {
+              if (!entity->has_state() || entity->state != value) entity->publish_state(value);
+            };
+            publish(id(thermal_guard), bool(r.thermal_enabled));
+            publish(id(power_guard), bool(r.power_enabled));
+            publish(id(thermal_limit), float(r.temperature));
+            publish(id(power_limit), float(r.watts));
+            publish(id(power_duration), float(r.seconds));
+          }
+          id(protection_locked).publish_state(p.storage_fault || r.locks);
+          char temperature_hint[64];
+          const char *lock_status = "Locked";
+          if (p.thermal_lock()) {
+            if (p.may_unlock(millis())) {
+              lock_status = "Locked: ready to unlock";
+            } else {
+              snprintf(temperature_hint, sizeof(temperature_hint),
+                       "Locked: needs fresh temperature <= %d C", p.unlock_temperature());
+              lock_status = temperature_hint;
+            }
+          }
+          const char *status = p.storage_fault ? "Storage fault" :
+              ramax::protection_store.write_error ? "Storage write failed" :
+              r.locks ? lock_status : p.errors() ? "Temperature reading missing" :
+              p.may_turn_on(millis()) ? "Ready" : "Waiting";
+          if (id(protection_status).state != status) id(protection_status).publish_state(status);
+          char event[64] = "None";
+          if (r.last_reason == ramax::OVER_TEMPERATURE) snprintf(event, sizeof(event), "High temperature: %.0f C", r.last_value);
+          if (r.last_reason == ramax::TEMP_ERROR) snprintf(event, sizeof(event), "Temperature reading missing");
+          if (r.last_reason == ramax::OVER_POWER) snprintf(event, sizeof(event), "High power: %.1f W", r.last_value);
+          if (id(last_protection_trip).state != event) id(last_protection_trip).publish_state(event);
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          auto &p = ramax::protection;
+          static bool was_confirming = false;
+          const auto before = p.errors();
+          if (p.tick(millis())) id(trip_protection).execute();
+          const bool confirming = p.confirming(millis());
+          if (ramax::protection_settings.service() || before != p.errors() || was_confirming != confirming)
+            id(report_protection).execute();
+          was_confirming = confirming;
+  - interval: 5s
+    then:
+      - lambda: |-
+          if (ramax::protection_store.pending_trip) {
+            ramax::protection_store.save_trip();
+            id(report_protection).execute();
+          }

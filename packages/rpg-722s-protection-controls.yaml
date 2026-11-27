@@ -1,0 +1,72 @@
+switch:
+  - platform: template
+    id: thermal_guard
+    name: "High Temperature Protection"
+    entity_category: config
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: ramax::set_protection_value(ramax::Setting::THERMAL_ENABLED, 1);
+      - script.execute: report_protection
+    turn_off_action:
+      - lambda: ramax::set_protection_value(ramax::Setting::THERMAL_ENABLED, 0);
+      - script.execute: report_protection
+  - platform: template
+    id: power_guard
+    name: "Sustained Power Protection"
+    entity_category: config
+    restore_mode: DISABLED
+    turn_on_action:
+      - lambda: ramax::set_protection_value(ramax::Setting::POWER_ENABLED, 1);
+      - script.execute: report_protection
+    turn_off_action:
+      - lambda: ramax::set_protection_value(ramax::Setting::POWER_ENABLED, 0);
+      - script.execute: report_protection
+
+number:
+  - platform: template
+    id: thermal_limit
+    name: "Protection Temperature Limit"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 82
+    step: 1
+    unit_of_measurement: "°C"
+    optimistic: false
+    set_action:
+      - lambda: ramax::set_protection_value(ramax::Setting::TEMPERATURE, x);
+      - script.execute: report_protection
+  - platform: template
+    id: power_limit
+    name: "Protection Power Limit"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 4000
+    step: 1
+    unit_of_measurement: "W"
+    optimistic: false
+    set_action:
+      - lambda: ramax::set_protection_value(ramax::Setting::WATTS, x);
+      - script.execute: report_protection
+  - platform: template
+    id: power_duration
+    name: "Protection Power Duration"
+    entity_category: config
+    mode: box
+    min_value: 0
+    max_value: 300
+    step: 5
+    unit_of_measurement: "s"
+    optimistic: false
+    set_action:
+      - lambda: ramax::set_protection_value(ramax::Setting::SECONDS, x);
+      - script.execute: report_protection
+
+button:
+  - platform: template
+    id: ha_unlock_protection
+    name: "Unlock Protection"
+    entity_category: config
+    on_press:
+      - script.execute: unlock_protection
