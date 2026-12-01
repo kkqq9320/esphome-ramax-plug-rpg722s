@@ -7,7 +7,7 @@ esphome:
   friendly_name: RAMAX RPG-722S
 
 packages:
-  ramax: github://kkqq9320/esphome-ramax-plug-rpg722s/rpg-722s.yaml@v1.0.0
+  ramax: github://kkqq9320/esphome-ramax-plug-rpg722s/rpg-722s.yaml@v1.0.1
 
 wifi:
   ssid: !secret wifi_ssid

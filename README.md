@@ -67,7 +67,7 @@ esphome:
   friendly_name: RAMAX RPG-722S
 
 packages:
-  ramax: github://kkqq9320/esphome-ramax-plug-rpg722s/rpg-722s.yaml@v1.0.0
+  ramax: github://kkqq9320/esphome-ramax-plug-rpg722s/rpg-722s.yaml@v1.0.1
 
 wifi:
   ssid: !secret wifi_ssid
@@ -304,7 +304,7 @@ script:
 
 저장소에서 소스를 고치고 빌드할 때는 [개발용 YAML](dev/ramax-rpg-722s.yaml)을 사용한다. 이 파일은 로컬의 `rpg-722s.yaml`을 읽는다. `dev/secrets.yaml`에 `wifi_ssid`, `wifi_password`, `ramax_api_key`를 설정한다. 개발 예시에서 무선 업데이트는 `ramax_api_key`를 사용한다. Home Assistant 연결에도 암호화를 쓰려면 개발용 YAML의 `api:` 아래 두 줄의 주석을 해제한다.
 
-버튼 동작, 센서 계산식, 웹 화면을 바꾸려면 [설치할 태그의 소스 ZIP](https://github.com/kkqq9320/esphome-ramax-plug-rpg722s/archive/refs/tags/v1.0.0.zip)을 받아 압축을 푼다. 앱이 만든 기기 YAML 옆에 같은 태그의 [공용 패키지](rpg-722s.yaml), [packages/](packages/), [web/](web/)을 원래 구조대로 둔다. 기존 GitHub 패키지 사용자는 앱에서 기기 YAML의 `packages`만 아래와 같이 바꾼 뒤 **Install**을 누른다.
+버튼 동작, 센서 계산식, 웹 화면을 바꾸려면 [설치할 태그의 소스 ZIP](https://github.com/kkqq9320/esphome-ramax-plug-rpg722s/archive/refs/tags/v1.0.1.zip)을 받아 압축을 푼다. 앱이 만든 기기 YAML 옆에 같은 태그의 [공용 패키지](rpg-722s.yaml), [packages/](packages/), [web/](web/)을 원래 구조대로 둔다. 기존 GitHub 패키지 사용자는 앱에서 기기 YAML의 `packages`만 아래와 같이 바꾼 뒤 **Install**을 누른다.
 
 ```yaml
 packages:
