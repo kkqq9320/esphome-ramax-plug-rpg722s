@@ -258,7 +258,13 @@ substitutions:
     dns1: 192.168.0.1
 ```
 
-플러그마다 DHCP 자동 할당 범위 밖의 빈 주소를 고르고 게이트웨이·서브넷 마스크·DNS를 집 네트워크에 맞춘다. 고정 IP로 바꾸는 무선 설치 동안만 기기 YAML의 `wifi.use_address`에 **현재 접속되는 IP**를 적는다. 설치가 끝나면 이전 IP를 적은 `use_address` 줄을 지우고 새 주소로 접속한다. DHCP로 돌아갈 때는 `wifi_manual_ip:`와 주소 네 줄을 다시 주석 처리한다. 다른 설정도 모두 주석이면 `substitutions:`도 주석 처리하고 같은 순서로 설치한다. [ESPHome 고정 IP 설정](https://esphome.io/components/wifi/#manual-ips)
+플러그마다 DHCP 자동 할당 범위 밖의 빈 주소를 고르고 게이트웨이·서브넷 마스크·DNS를 집 네트워크에 맞춘다. 고정 IP로 바꾸는 무선 설치에서 `wifi.use_address`는 **지금 플러그에 접속할 주소**다. 기기 YAML의 기존 설정에 따라 다음처럼 쓴다.
+
+- **MAC 끝 여섯 자리를 포함한 전체 호스트 이름을 쓰는 경우** 그 이름으로 플러그에 접속할 수 있으면 설치 전후에 그대로 둔다.
+- **IP 주소를 쓰는 경우** 현재 접속되는 IP로 설치하고, 설치 후 값을 새 고정 IP로 바꾼다.
+- **`use_address`가 없었던 경우** 설치 동안만 현재 IP를 적는다. 설치가 끝나면 이번에 추가한 `use_address` 줄을 지운다. 다음 무선 업데이트에는 위 예시의 `static_ip`가 쓰인다.
+
+DHCP로 돌아갈 때는 `wifi_manual_ip:`와 주소 네 줄을 다시 주석 처리한다. 다른 설정도 모두 주석이면 `substitutions:`도 주석 처리한다. 전체 호스트 이름이나 현재 고정 IP로 설치한다. 이후에도 IP로 업데이트하려면 공유기에서 새로 할당한 주소를 확인해 `use_address`에 적는다. [ESPHome 고정 IP 설정](https://esphome.io/components/wifi/#manual-ips)
 
 고정 IP는 기기 YAML에 지정한 집 Wi-Fi에 적용된다. [복구 화면](#wi-fi-복구)에서 저장한 새 Wi-Fi 연결은 DHCP를 쓴다. 새 네트워크에도 고정 IP를 쓰려면 기기 YAML의 주소와 Wi-Fi 정보를 함께 바꿔 다시 빌드한다.
 
@@ -266,7 +272,7 @@ substitutions:
 
 1. Device Builder에서는 플러그별로 YAML 파일명을 구분하고 각 기기에 생성된 API 키를 유지한다. YAML 안의 `name`과 `friendly_name`은 여러 대에 같은 값을 써도 된다.
 2. [플러그 웹 화면](#플러그-웹-화면)에서 각 플러그에 설치 위치를 별칭으로 저장한다. 별칭을 지우려면 입력란을 비워 저장한다.
-3. 무선 업데이트 전에 모델명·MAC과 대상 주소를 대조한다. 기기별 YAML의 `wifi.use_address`에 전체 호스트 이름(예: `ramax-rpg-722s-a1b2c3.local`)이나 예약한 IP를 지정한다.
+3. 무선 업데이트 전에 모델명·MAC과 대상 주소를 대조한다. 기기별 YAML의 `wifi.use_address`에 전체 호스트 이름(예: `ramax-rpg-722s-a1b2c3.local`)이나 해당 플러그의 고정·예약 IP를 지정한다.
 
 ESPHome Device Builder에서는 **Device Info → IP Address**에서 플러그 주소를 확인할 수 있다. 복구 Wi-Fi에 연결하면 [집 Wi-Fi 설정 화면](#wi-fi-복구)이 열린다.
 
