@@ -23,18 +23,20 @@ struct {
   bool previous = true;
   bool load(bool *out) { *out = previous; return true; }
 } outlet_memory;
-struct {
+struct OutletRelay {
   bool state = false, known = false;
   bool has_state() const { return known; }
   void publish_state(bool value) { known = true; state = value; }
-  void turn_on() {
-#include "on.inc"
-  }
-  void turn_off() {
-#include "off.inc"
-  }
+  void turn_on();
+  void turn_off();
   void toggle() { if (state) turn_off(); else turn_on(); }
 } outlet_relay;
+void OutletRelay::turn_on() {
+#include "on.inc"
+}
+void OutletRelay::turn_off() {
+#include "off.inc"
+}
 struct { void execute() {} } update_indicator, report_protection;
 namespace ramax {
 struct {

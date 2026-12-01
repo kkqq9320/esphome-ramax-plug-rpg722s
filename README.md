@@ -4,6 +4,9 @@ RAMAX RPG-722S 스마트 플러그를 Home Assistant에서 제어하고 소비�
 
 케이스를 여는 방법과 결선 과정은 네이버 카페 ‘모두의 스마트홈’ 글에서 볼 수 있습니다. 분해와 결선 사진을 공유해 주신 **[@3735943886](https://github.com/3735943886)님, 감사합니다.** [준비물](https://cafe.naver.com/stsmarthome/119106) · [분해](https://cafe.naver.com/stsmarthome/119107) · [결선](https://cafe.naver.com/stsmarthome/119108)
 
+> [!WARNING]
+> 이 펌웨어를 설치하면 순정 펌웨어의 **4 kW 과부하 차단과 내부 온도 85°C 차단**이 사라진다. 새 펌웨어의 고온 차단과 지속 과전력 차단은 처음 설치할 때 모두 꺼져 있다. 특히 과전력 차단은 여러 부하에서 전력 측정값을 보정하고 실제 차단을 확인하기 전이어서 기본으로 켜지 않는다. [보호 차단 설정](#보호-차단)
+
 <a id="빠른-시작"></a>
 
 ## 펌웨어 설치법
@@ -122,7 +125,7 @@ wifi:
 
 Home Assistant에서 **설정 → 기기 및 서비스 → ESPHome → 해당 플러그**를 열면 기본 센서 10개를 볼 수 있다. 표 마지막의 진단 센서 2개는 같은 기기 페이지에서 필요할 때 활성화할 수 있다.
 
-엔티티 ID의 `*`는 플러그마다 달라지는 부분이다. 예를 들어 식별값이 `a1b2c3`이면 소비전력 센서 ID는 `sensor.a1b2c3_power`다. 자동화에 사용할 때는 해당 센서의 설정에서 실제 엔티티 ID를 복사한다.
+기본 이름을 쓰고 MAC 주소 끝 여섯 자리가 `a1b2c3`이면 표의 `*`는 `ramax_rpg_722s_a1b2c3`가 된다. 예를 들어 소비전력 센서의 기본 ID는 `sensor.ramax_rpg_722s_a1b2c3_power`다. 자동화에 사용할 때는 해당 센서의 설정에서 실제 엔티티 ID를 복사한다.
 
 | 엔티티 ID | Home Assistant 센서 이름 | 단위 또는 표시값 | 확인할 내용 | 기본 상태 |
 |---|---|---|---|---|
@@ -199,7 +202,7 @@ Home Assistant에서 **설정 → 기기 및 서비스 → ESPHome → 해당 �
 
 ### Home Assistant에서 전력 사용량 보기
 
-플러그가 GPIO14 펄스를 5초마다 모아 `Energy Total`, `Energy Today`, `Energy Yesterday`를 kWh로 표시한다. 플러그 웹 화면은 소수 둘째 자리까지 표시하며 장부는 µWh 단위로 보존한다. ESPHome 기기를 HA에 연결하면 세 센서가 기기 페이지에 나타난다. 별도의 `utility_meter` 설정은 필요 없다. 에너지 대시보드에는 `Energy Total`을 사용한다. 센서 ID는 HA에서 `sensor.<MAC 끝 여섯 자리>_energy_total`, `_energy_today`, `_energy_yesterday` 형식으로 맞출 수 있다.
+플러그가 GPIO14 펄스를 5초마다 모아 `Energy Total`, `Energy Today`, `Energy Yesterday`를 kWh로 표시한다. 플러그 웹 화면은 소수 둘째 자리까지 표시하며 장부는 µWh 단위로 보존한다. ESPHome 기기를 HA에 연결하면 세 센서가 기기 페이지에 나타난다. 별도의 `utility_meter` 설정은 필요 없다. 에너지 대시보드에는 [센서 목록](#설치-후-확인할-센서)의 `Energy Total`을 사용한다. 기존 자동화에 맞춰 센서 ID를 바꾸려면 HA의 엔티티 설정에서 변경한다.
 
 총량은 시각을 받기 전에도 증가한다. 일별 센서는 SNTP로 시각을 받은 뒤 한국 날짜에 맞춰 표시한다. 부팅 후 시각이 정해지기 전의 사용분은 처음 확인된 날짜에 포함한다. 첫날에는 어제 값이 비어 있다. 이틀 이상 전원이 끊겼으면 재연결한 날의 어제 사용량은 0이다.
 
@@ -255,7 +258,7 @@ substitutions:
     dns1: 192.168.0.1
 ```
 
-플러그마다 DHCP 자동 할당 범위 밖의 빈 주소를 고르고 게이트웨이·서브넷 마스크·DNS를 집 네트워크에 맞춘다. 새 설정을 빌드해 **현재 접속되는 IP**로 업데이트하고 재부팅한 뒤 새 주소로 접속한다. DHCP로 돌아갈 때는 `wifi_manual_ip:`와 주소 네 줄을 다시 주석 처리한다. 다른 설정도 모두 주석이면 `substitutions:`도 주석 처리하고 같은 순서로 설치한다. [ESPHome 고정 IP 설정](https://esphome.io/components/wifi/#manual-ips)
+플러그마다 DHCP 자동 할당 범위 밖의 빈 주소를 고르고 게이트웨이·서브넷 마스크·DNS를 집 네트워크에 맞춘다. 고정 IP로 바꾸는 무선 설치 동안만 기기 YAML의 `wifi.use_address`에 **현재 접속되는 IP**를 적는다. 설치가 끝나면 이전 IP를 적은 `use_address` 줄을 지우고 새 주소로 접속한다. DHCP로 돌아갈 때는 `wifi_manual_ip:`와 주소 네 줄을 다시 주석 처리한다. 다른 설정도 모두 주석이면 `substitutions:`도 주석 처리하고 같은 순서로 설치한다. [ESPHome 고정 IP 설정](https://esphome.io/components/wifi/#manual-ips)
 
 고정 IP는 기기 YAML에 지정한 집 Wi-Fi에 적용된다. [복구 화면](#wi-fi-복구)에서 저장한 새 Wi-Fi 연결은 DHCP를 쓴다. 새 네트워크에도 고정 IP를 쓰려면 기기 YAML의 주소와 Wi-Fi 정보를 함께 바꿔 다시 빌드한다.
 

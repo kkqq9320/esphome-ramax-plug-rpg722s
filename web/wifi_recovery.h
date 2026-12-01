@@ -38,7 +38,6 @@ class WifiRecovery final : public AsyncWebHandler {
       candidate_ = {};
       try_candidate_ = false;
       editing_input_ = false;
-      saved_attempted_ = true;
       try_station(saved_station_, Phase::RETURNING);
       return;
     }
@@ -48,7 +47,7 @@ class WifiRecovery final : public AsyncWebHandler {
       ESP_LOGW("recovery", "Could not start recovery AP");
       return;
     }
-    enter_portal();
+    enter_portal(SavedRetry::ONCE);
   }
 
   bool should_blink(bool blink_on_reconnect) const {
@@ -96,7 +95,7 @@ class WifiRecovery final : public AsyncWebHandler {
       return;
     }
     if (request->url() == "/editing") {
-      last_input_ = millis();
+      last_activity_ = millis();
       editing_input_ = true;
       request->send(204);
       return;
@@ -113,7 +112,7 @@ class WifiRecovery final : public AsyncWebHandler {
     candidate_.set_ssid(ssid->value().c_str());
     candidate_.set_password(psk->value().c_str());
     try_candidate_ = true;
-    last_input_ = millis();
+    last_activity_ = millis();
     request->send(200, F("text/plain"), F("Connecting. If the light keeps blinking, reconnect to this hotspot and try again."));
   }
 
@@ -121,7 +120,7 @@ class WifiRecovery final : public AsyncWebHandler {
     auto &wifi = *esphome::wifi::global_wifi_component;
     const bool ap_up = (WiFi.getMode() & WIFI_AP) != 0;
     if (phase_ == Phase::NORMAL && ap_up && wifi.is_ap_active())
-      enter_portal();
+      enter_portal(SavedRetry::REPEAT);
     if (editing_input_) {
       editing_input_ = false;
       if (phase_ == Phase::TRY_SAVED) {
@@ -150,11 +149,8 @@ class WifiRecovery final : public AsyncWebHandler {
         phase_ = Phase::EDITING;
       }
     }
-    if (phase_ == Phase::EDITING && !saved_attempted_ && millis() - last_input_ >= 180000UL) {
-      saved_attempted_ = true;
-      if (!saved_station_.get_ssid().empty())
-        try_station(saved_station_, Phase::TRY_SAVED);
-    }
+    if (phase_ == Phase::EDITING && saved_retry_ != SavedRetry::NONE && millis() - last_activity_ >= 180000UL)
+      try_station(saved_station_, Phase::TRY_SAVED);
     if (phase_ == Phase::FINISHING && !ap_up) {
       phase_ = Phase::NORMAL;
       wifi.set_ap_timeout(90000);
@@ -179,28 +175,34 @@ class WifiRecovery final : public AsyncWebHandler {
 
  private:
   enum class Phase { NORMAL, EDITING, TRY_NEW, TRY_SAVED, RETURNING, FINISHING };
-  void enter_portal() {
+  enum class SavedRetry { NONE, ONCE, REPEAT };
+  void enter_portal(SavedRetry retry) {
     auto &wifi = *esphome::wifi::global_wifi_component;
     wifi.disable_loop();
     wifi.set_ap_timeout(0);
     WiFi.disconnect(false, false);
     phase_ = Phase::EDITING;
-    saved_attempted_ = false;
-    last_input_ = millis();
+    saved_retry_ = saved_station_.get_ssid().empty() ? SavedRetry::NONE : retry;
+    last_activity_ = millis();
   }
   void try_station(const esphome::wifi::WiFiAP &target, Phase phase) {
     WiFi.disconnect(false, false);
     esphome::wifi::global_wifi_component->start_connecting(target);
     phase_ = phase;
     attempt_started_ = millis();
+    if (phase != Phase::TRY_NEW) {
+      last_activity_ = attempt_started_;
+      if (saved_retry_ == SavedRetry::ONCE)
+        saved_retry_ = SavedRetry::NONE;
+    }
   }
   esphome::wifi::WiFiAP saved_station_;
   esphome::wifi::WiFiAP candidate_;
   DNSServer dns_;
   Phase phase_{Phase::NORMAL};
-  uint32_t last_input_{0};
+  SavedRetry saved_retry_{SavedRetry::NONE};
+  uint32_t last_activity_{0};
   uint32_t attempt_started_{0};
-  bool saved_attempted_{false};
   bool dns_running_{false};
   bool try_candidate_{false};
   bool editing_input_{false};
