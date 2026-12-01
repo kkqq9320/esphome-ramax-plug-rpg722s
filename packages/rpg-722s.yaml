@@ -10,7 +10,7 @@ esphome:
   min_version: 2026.11.0
   project:
     name: kkqq9320.ramax-rpg-722s
-    version: "1.0.0"
+    version: "1.0.1"
   on_boot:
     - priority: 600
       then:

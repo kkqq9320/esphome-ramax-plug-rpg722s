@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -367,6 +368,27 @@ int main() {
   ticks += 180000;
   r.service();
   assert(attempts == 4 && WiFi.attempted_ssid == "new" && WiFi.attempted_psk == "correctkey");
+  ticks += 46000;
+  r.service();
+  assert(attempts == 4 && saved == 1 && dns_running && !w.loop_enabled);
+  ticks += 133999;
+  r.service();
+  assert(attempts == 4);
+  ++ticks;
+  r.service();
+  assert(attempts == 5 && WiFi.attempted_ssid == "new" && WiFi.attempted_psk == "correctkey");
+
+  // Typing interrupts a saved attempt and gives the form a fresh three minutes.
+  ticks += 1000;
+  req.path = "/editing";
+  r.handleRequest(&req);
+  r.service();
+  ticks += 179999;
+  r.service();
+  assert(attempts == 5 && saved == 1 && dns_running);
+  ++ticks;
+  r.service();
+  assert(attempts == 6 && WiFi.attempted_psk == "correctkey");
   WiFi.status_value = WL_CONNECTED;
   WiFi.network = "new";
   r.service();
@@ -378,21 +400,23 @@ int main() {
   assert(!r.should_blink(false) && !dns_running && w.ap_timeout == 90000);
 
   // A submitted bad password before the first deadline must not replace the saved one.
+  const int after_recovery = attempts;
   r.on_button_hold();
+  req.path = "/wifi";
   req.params["psk"] = {"bad-again"};
   r.handleRequest(&req);
   r.service();
-  assert(attempts == 5);
+  assert(attempts == after_recovery + 1);
   ticks += 180000;
   r.service();
-  assert(attempts == 6 && WiFi.attempted_psk == "correctkey" && saved == 1);
+  assert(attempts == after_recovery + 2 && WiFi.attempted_psk == "correctkey" && saved == 1);
 
   // A separate long press returns to the saved network, even during a pending submission.
   req.params["ssid"] = {"unsaved"};
   r.handleRequest(&req);
   r.on_button_hold();
   r.service();
-  assert(attempts == 7 && WiFi.attempted_ssid == "new" && WiFi.attempted_psk == "correctkey");
+  assert(attempts == after_recovery + 3 && WiFi.attempted_ssid == "new" && WiFi.attempted_psk == "correctkey");
   check_leds(true, false, true);
   req.path = "/editing";
   r.handleRequest(&req);
@@ -411,12 +435,12 @@ int main() {
   w.ap_active = true;
   r.service();
   r.on_button_hold();
-  assert(attempts == 8);
-  ticks += 180000;
+  assert(attempts == after_recovery + 4);
+  ticks += 46000;
   r.service();
   assert(r.should_blink(false) && r.canHandle(&req) && dns_running && !w.loop_enabled);
-  assert(attempts == 8 && saved == 1);
+  assert(attempts == after_recovery + 4 && saved == 1);
   r.on_button_hold();
-  assert(attempts == 9 && WiFi.attempted_psk == "correctkey");
-  std::cout << "PASS: captive redirects, isolated AP routes, one saved-network attempt, direct submission and LEDs\n";
+  assert(attempts == after_recovery + 5 && WiFi.attempted_psk == "correctkey");
+  std::cout << "PASS: captive redirects, isolated AP routes, saved-network retries, direct submission and LEDs\n";
 }

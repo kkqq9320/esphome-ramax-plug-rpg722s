@@ -11,7 +11,7 @@ substitutions:
 
 오늘·어제 사용량도 옮기려면 같은 `substitutions`에 `energy_opening_today_uwh`, `energy_opening_yesterday_uwh`와 기준 날짜 `energy_opening_seoul_day`를 지정한다. 기준 날짜는 1970년 1월 1일부터 해당 한국 날짜까지 지난 일수다. 어제 값을 모르면 해당 항목을 생략한다. 플러그에 이미 저장된 값이 있으면 저장값을 우선한다. [전력량 설정](../packages/rpg-722s-energy.yaml)
 
-설치 후 Home Assistant의 기기 페이지에서 `Energy Total`을 확인하고 에너지 대시보드에 등록한다. 식별값이 `a1b2c3`인 플러그의 센서 ID 예시는 `sensor.a1b2c3_energy_total`이다.
+설치 후 Home Assistant의 기기 페이지에서 `Energy Total`을 확인하고 에너지 대시보드에 등록한다. 기본 이름을 쓰고 MAC 주소 끝 여섯 자리가 `a1b2c3`인 플러그의 기본 센서 ID는 `sensor.ramax_rpg_722s_a1b2c3_energy_total`이다.
 
 ## 보호 기록 정비
 
